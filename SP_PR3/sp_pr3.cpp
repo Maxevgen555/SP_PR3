@@ -86,6 +86,9 @@ int APIENTRY _tWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpsz
 
 LRESULT CALLBACK Pr2_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+	static HMENU hEditMenu = NULL;   // Для доступа к меню "Правка"
+	static HMENU hFileMenu = NULL;   // Для доступа к меню "Файл"
+
 	HDC hDC;
 	int wmId, wmEvent;
 	switch (msg)
@@ -124,6 +127,23 @@ LRESULT CALLBACK Pr2_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		hBtExit = CreateWindowEx(0, TEXT("Button"), TEXT("Выход"), WS_CHILD | WS_VISIBLE,
 			50, 50, 100, 30, hWnd, (HMENU)(IDCANCEL), g_hInst, NULL);
 		if (!hBtExit) return -1;
+		// Получаем главное меню
+		HMENU hMainMenu = GetMenu(hWnd);
+
+		// Получаем подменю "Файл" (индекс 0)
+		hFileMenu = GetSubMenu(hMainMenu, 0);
+
+		// Получаем подменю "Правка" (индекс 1)
+		hEditMenu = GetSubMenu(hMainMenu, 1);
+
+		// Добавляем "Закрыть документ" в меню "Файл" после разделителя (позиция 3)
+		InsertMenu(hFileMenu, 3, MF_BYPOSITION | MF_STRING, IDM_FILE_CLOSE, TEXT("Закрыть документ"));
+
+		// Делаем новый пункт и команды "Правка" недоступными
+		EnableMenuItem(hFileMenu, IDM_FILE_CLOSE, MF_BYCOMMAND | MF_GRAYED);
+		for (int i = 0; i < 4; i++) {
+			EnableMenuItem(hEditMenu, i, MF_BYPOSITION | MF_GRAYED);
+		}
 	}
 				  return 0;
 
@@ -138,13 +158,34 @@ LRESULT CALLBACK Pr2_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			break;
 
 		case IDM_FILE_NEW:
-			MessageBox(hWnd, TEXT("Выбрана команда 'Создать'"), TEXT("Меню Файл"), MB_OK);
+			MessageBox(hWnd, TEXT("Создан новый документ"), TEXT("Меню Файл"), MB_OK);
+			// Делаем доступными "Выделить" и "Закрыть документ"
+			EnableMenuItem(hEditMenu, IDM_EDIT_SELECT, MF_BYCOMMAND | MF_ENABLED);
+			EnableMenuItem(hFileMenu, IDM_FILE_CLOSE, MF_BYCOMMAND | MF_ENABLED);
 			break;
+
+		case IDM_EDIT_SELECT:
+			MessageBox(hWnd, TEXT("Текст выделен"), TEXT("Меню Правка"), MB_OK);
+			// Делаем доступным "Копировать"
+			EnableMenuItem(hEditMenu, IDM_EDIT_COPY, MF_BYCOMMAND | MF_ENABLED);
+			break;
+
+		case IDM_FILE_CLOSE:
+			MessageBox(hWnd, TEXT("Документ закрыт"), TEXT("Меню Файл"), MB_OK);
+			// Отключаем все команды "Правка" и "Закрыть документ"
+			for (int i = 0; i < 4; i++) {
+				EnableMenuItem(hEditMenu, i, MF_BYPOSITION | MF_GRAYED);
+			}
+			EnableMenuItem(hFileMenu, IDM_FILE_CLOSE, MF_BYCOMMAND | MF_GRAYED);
+			break;
+		//case IDM_FILE_NEW:
+		//	MessageBox(hWnd, TEXT("Выбрана команда 'Создать'"), TEXT("Меню Файл"), MB_OK);
+		//	break;
 		case IDM_FILE_OPEN:
 			MessageBox(hWnd, TEXT("Выбрана команда 'Открыть'"), TEXT("Меню Файл"), MB_OK);
 			break;
 
-		case IDM_EDIT_SELECT:
+		//case IDM_EDIT_SELECT:
 		case IDM_EDIT_CUT:
 		case IDM_EDIT_COPY:
 		case IDM_EDIT_PASTE:
@@ -160,6 +201,32 @@ LRESULT CALLBACK Pr2_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			break;
 		}
 		break;
+
+	case WM_RBUTTONDOWN: {
+		// Создаем контекстное меню
+		HMENU hContextMenu = CreatePopupMenu();
+		AppendMenu(hContextMenu, MF_STRING, IDM_EDIT_SELECT, TEXT("Выделить"));
+		AppendMenu(hContextMenu, MF_STRING, IDM_EDIT_COPY, TEXT("Копировать"));
+
+		// Получаем состояние пунктов из главного меню
+		UINT selectState = GetMenuState(hEditMenu, IDM_EDIT_SELECT, MF_BYCOMMAND);
+		UINT copyState = GetMenuState(hEditMenu, IDM_EDIT_COPY, MF_BYCOMMAND);
+
+		// Устанавливаем такое же состояние в контекстном меню
+		EnableMenuItem(hContextMenu, IDM_EDIT_SELECT,
+			(selectState & MF_GRAYED) ? MF_BYCOMMAND | MF_GRAYED : MF_BYCOMMAND | MF_ENABLED);
+		EnableMenuItem(hContextMenu, IDM_EDIT_COPY,
+			(copyState & MF_GRAYED) ? MF_BYCOMMAND | MF_GRAYED : MF_BYCOMMAND | MF_ENABLED);
+
+		// Показываем меню в позиции курсора
+		POINT pt = { LOWORD(lParam), HIWORD(lParam) };
+		ClientToScreen(hWnd, &pt);
+		TrackPopupMenu(hContextMenu, TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hWnd, NULL);
+
+		// Уничтожаем меню после использования
+		DestroyMenu(hContextMenu);
+		break;
+	}
 
 	case WM_MENUSELECT: {
 		UINT item = LOWORD(wParam);
